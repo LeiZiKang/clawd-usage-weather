@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>clawd-usage-weather — Hopping Clawd & Usage Weather Above Your Prompt</title>
+  <meta name="description" content="A Claude Code mod putting a hopping Clawd, context weather forecast, burn-rate speedometer, and 26-week local usage heatmap right above your prompt." />
+  
+  <style>
+    :root {
+      --bg: #080a0f;
+      --bg-elev: #10141f;
+      --bg-card: rgba(18, 22, 34, 0.82);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --fg: #f3f5fa;
+      --fg-muted: #9aa3b8;
+      --fg-dim: #6e778e;
+      --accent-a: #ea580c;
+      --accent-b: #fb923c;
+      --accent-glow: rgba(247, 129, 102, 0.24);
+      --radius: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(880px 480px at 50% -90px, var(--accent-glow), transparent 65%),
+        radial-gradient(520px 360px at 88% 18%, rgba(255,255,255,0.03), transparent 70%),
+        var(--bg);
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: var(--font-mono); }
+    .container { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+    header.nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(8, 10, 15, 0.74);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner { height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
+    .nav-right { display: flex; align-items: center; gap: 16px; font-size: 13.5px; color: var(--fg-muted); }
+    .nav-right a:hover { color: var(--fg); }
+    .lang-btn {
+      border: 1px solid var(--border-strong); background: rgba(255,255,255,0.04); color: var(--fg);
+      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .lang-btn:hover { border-color: var(--accent-b); }
+
+    .hero { padding: 72px 0 44px; text-align: center; }
+    .hero-icon { display: inline-flex; margin-bottom: 20px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      color: var(--accent-b); background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border-strong); margin-bottom: 18px;
+      font-family: var(--font-mono);
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 52px); font-weight: 750; letter-spacing: -0.03em; line-height: 1.1;
+      max-width: 780px; margin: 0 auto 16px;
+    }
+    .sub { font-size: 17px; color: var(--fg-muted); max-width: 680px; margin: 0 auto 28px; }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 12px;
+      font-size: 14px; font-weight: 600; border: 1px solid var(--border-strong); cursor: pointer; transition: 0.16s ease;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent-a), var(--accent-b)); color: #07090e; border-color: transparent; }
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-ghost { background: rgba(255,255,255,0.04); color: var(--fg); }
+    .btn-ghost:hover { border-color: var(--accent-b); background: rgba(255,255,255,0.07); }
+
+    section { padding: 36px 0; }
+    .sec-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .sec-desc { color: var(--fg-muted); font-size: 14.5px; margin-bottom: 20px; }
+
+    .panel {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.32);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; transition: border-color 0.15s ease;
+    }
+    .card:hover { border-color: var(--border-strong); }
+    .card-kicker { font-family: var(--font-mono); font-size: 11px; color: var(--accent-b); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .card h3 { font-size: 16px; font-weight: 650; margin-bottom: 6px; }
+    .card p { font-size: 13.5px; color: var(--fg-muted); }
+
+    .code-wrap { position: relative; background: #07090f; border: 1px solid var(--border-strong); border-radius: 12px; padding: 16px 18px; overflow-x: auto; }
+    .code-wrap pre { font-size: 13px; line-height: 1.55; color: #dbe2f4; }
+    .copy-btn {
+      position: absolute; top: 10px; right: 10px;
+      border: 1px solid var(--border-strong); background: rgba(255,255,255,0.06); color: var(--fg);
+      border-radius: 8px; padding: 5px 10px; font-size: 12px; font-family: var(--font-mono); cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent-b); }
+
+    .cadence-box svg { width: 100%; height: auto; display: block; }
+    .cadence-meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--fg-muted); font-family: var(--font-mono); }
+
+    footer {
+      border-top: 1px solid var(--border); margin-top: 40px; padding: 28px 0 44px;
+      color: var(--fg-dim); font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+    }
+    footer a:hover { color: var(--fg); }
+    @media (max-width: 640px) { .nav-links { display: none; } .hero { padding: 48px 0 28px; } }
+    
+    .band-sim { background: #0a0c12; border: 1px solid var(--border-strong); border-radius: 14px; padding: 18px 20px; font-family: var(--font-mono); margin-bottom: 16px; }
+    .band-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 13.5px; }
+    .clawd-art { white-space: pre; line-height: 1.05; font-size: 12px; color: #f97316; transition: transform 0.18s ease, color 0.18s ease; }
+    .clawd-art.panic { color: #ef4444; animation: shake 0.22s infinite; }
+    @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+    .sim-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; color: var(--fg-muted); }
+    .sim-ctrl input[type=range] { flex: 1; min-width: 180px; accent-color: var(--accent-b); }
+    .shot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+    .shot-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .shot-card img { width: 100%; display: block; }
+    .shot-card figcaption { padding: 10px 14px; font-size: 12.5px; color: var(--fg-muted); }
+  
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <svg width="24" height="24" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#331829" stroke="#fb923c" stroke-width="3"/><circle cx="44" cy="20" r="8" fill="#f5a623"/><rect x="18" y="22" width="22" height="15" rx="3" fill="#e07a5f"/><rect x="16" y="42" width="34" height="8" rx="4" fill="#f3f5fa"/></svg>
+        <span>clawd-usage-weather</span>
+      </a>
+      <div class="nav-right">
+        <a class="nav-links" href="#demo" data-en="Interactive" data-zh="交互演示">Interactive</a>
+        <a class="nav-links" href="#features" data-en="Features" data-zh="核心特性">Features</a>
+        <a class="nav-links" href="#install" data-en="Quick Start" data-zh="快速开始">Quick Start</a>
+        <a class="nav-links" href="#cadence" data-en="Cadence" data-zh="更新节奏">Cadence</a>
+        <a href="https://github.com/LeiZiKang/clawd-usage-weather" target="_blank" rel="noopener">GitHub ↗</a>
+        <button id="langToggle" class="lang-btn" type="button">中文</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill" data-en="Open Source · TypeScript · Claude Code Mod" data-zh="开源项目 · TypeScript · Claude Code 状态栏 Mod">Open Source · TypeScript · Claude Code Mod</div>
+      <h1 data-en="A hopping Clawd & usage weather forecast above your prompt." data-zh="在 Claude Code 提示符上方蹦跳的小 Clawd 与用量天气预报。">A hopping Clawd & usage weather forecast above your prompt.</h1>
+      <p class="sub" data-en="Live context weather, 5-hour & weekly plan meters, burn-rate speedometer, 26-week local transcript heatmap, Pirate Clawd, Pixel Bunny, or your own pet—100% local, zero network calls." data-zh="实时上下文天气、5 小时与周限额进度条、消耗速率仪表盘、26 周本地用量热力图，还支持海盗 Clawd、像素兔兔与自定义宠物照片——纯本地零联网。">Live context weather, 5-hour & weekly plan meters, burn-rate speedometer, 26-week local transcript heatmap, Pirate Clawd, Pixel Bunny, or your own pet—100% local, zero network calls.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#install" data-en="Quick Start" data-zh="快速安装">Quick Start</a>
+        <a class="btn btn-ghost" href="https://github.com/LeiZiKang/clawd-usage-weather" target="_blank" rel="noopener" data-en="View on GitHub ↗" data-zh="前往 GitHub 仓库 ↗">View on GitHub ↗</a>
+        <a class="btn btn-ghost" href="https://leizikang.github.io/portfolio/" target="_blank" rel="noopener" data-en="More by Levi ↗" data-zh="Levi 的更多作品 ↗">More by Levi ↗</a>
+      </div>
+    </section>
+
+    <section id="demo">
+      
+    <div class="panel">
+      <h2 class="sec-title" style="font-size:19px" data-en="Try the Context Weather Band Live" data-zh="实时体验上下文天气状态栏">Try the Context Weather Band Live</h2>
+      <p class="sec-desc" style="margin-bottom:14px" data-en="Drag the context-window slider past 90% to watch Clawd flush red and sweat." data-zh="拖动上下文占用滑块超过 90%，看看小 Clawd 变红冒汗的反应。">Drag the context-window slider past 90% to watch Clawd flush red and sweat.</p>
+      <div class="band-sim">
+        <div class="band-row">
+          <div class="clawd-art" id="clawdArt"> ▐▛███▜▌
+▝▜█████▛▘
+  ▘▘ ▝▝</div>
+          <div id="weatherLine"></div>
+        </div>
+      </div>
+      <div class="sim-ctrl">
+        <label for="ctxSlider"><strong data-en="Context fill:" data-zh="上下文占用：">Context fill:</strong> <span id="ctxVal">18%</span></label>
+        <input id="ctxSlider" type="range" min="2" max="98" value="18" />
+      </div>
+    </div>
+  
+    </section>
+
+    <section id="features">
+      <h2 class="sec-title" data-en="Why &amp; What's Inside" data-zh="核心设计与特性">Why &amp; What's Inside</h2>
+      <div class="grid">
+        <article class="card">
+          <div class="card-kicker">Weather</div>
+          <h3 data-en="5 context weather states" data-zh="5 档上下文天气状态">5 context weather states</h3>
+          <p data-en="Clear (<25%), Cloudy (<50%), Showers (<75%), Storm (<90%), and Compact soon (>90%) with live reset countdowns." data-zh="晴、多云、阵雨、雷暴、尽快压缩 5 档状态一目了然，附 5 小时与周限额倒计时。">Clear (<25%), Cloudy (<50%), Showers (<75%), Storm (<90%), and Compact soon (>90%) with live reset countdowns.</p>
+        </article>
+        <article class="card">
+          <div class="card-kicker">Telemetry</div>
+          <h3 data-en="Burn-rate gauge & /weather top" data-zh="消耗速率表与 /weather top">Burn-rate gauge & /weather top</h3>
+          <p data-en="Tracks 30-minute burn pace (1× hits limit at reset) and breaks down system prompt, MCP tools, and cache tokens." data-zh="实时测算 30 分钟消耗倍速，并拆解系统提示词、MCP 工具与缓存的 Token 占比。">Tracks 30-minute burn pace (1× hits limit at reset) and breaks down system prompt, MCP tools, and cache tokens.</p>
+        </article>
+        <article class="card">
+          <div class="card-kicker">Heatmap</div>
+          <h3 data-en="26-week local usage graph" data-zh="26 周本地贡献热力图">26-week local usage graph</h3>
+          <p data-en="Scans ~/.claude/projects transcripts locally every 30 minutes and renders quartile-shaded daily squares." data-zh="纯本地扫描 ~/.claude/projects 历史记录，绘制四分位绿格热力图。">Scans ~/.claude/projects transcripts locally every 30 minutes and renders quartile-shaded daily squares.</p>
+        </article>
+        <article class="card">
+          <div class="card-kicker">Companions</div>
+          <h3 data-en="Pirate Clawd, Bunny, or your pet" data-zh="海盗 Clawd、像素兔与自定义宠物">Pirate Clawd, Bunny, or your pet</h3>
+          <p data-en="Switch via /weather pirate, /weather bunny, or /weather photo /path/to/pet.png — all persisted locally." data-zh="支持海盗装扮、像素兔兔，甚至抠出自己宠物的 PNG 放在提示符上陪你写代码。">Switch via /weather pirate, /weather bunny, or /weather photo /path/to/pet.png — all persisted locally.</p>
+        </article>
+      </div>
+    </section>
+
+    
+    <section>
+      <h2 class="sec-title" data-en="Real Screenshots" data-zh="实机效果预览">Real Screenshots</h2>
+      <div class="shot-grid">
+        <figure class="shot-card">
+          <img src="https://raw.githubusercontent.com/LeiZiKang/clawd-usage-weather/main/assets/demo.gif" alt="Clawd hopping above prompt" loading="lazy" />
+          <figcaption data-en="Live animated Clawd + 5h/weekly meters in Claude Desktop" data-zh="Claude Desktop 中的动画小 Clawd 与限额进度条">Live animated Clawd + 5h/weekly meters in Claude Desktop</figcaption>
+        </figure>
+        <figure class="shot-card">
+          <img src="https://raw.githubusercontent.com/LeiZiKang/clawd-usage-weather/main/assets/heatmap.png" alt="26-week usage heatmap" loading="lazy" />
+          <figcaption data-en="26-week local transcript usage heatmap (/weather heatmap)" data-zh="26 周本地会话用量热力图（/weather heatmap）">26-week local transcript usage heatmap (/weather heatmap)</figcaption>
+        </figure>
+        <figure class="shot-card">
+          <img src="https://raw.githubusercontent.com/LeiZiKang/clawd-usage-weather/main/assets/gauge.png" alt="Burn-rate speedometer" loading="lazy" />
+          <figcaption data-en="30-minute burn-rate speedometer &amp; /weather top breakdown" data-zh="30 分钟消耗速率仪表盘与 /weather top 占用明细">30-minute burn-rate speedometer &amp; /weather top breakdown</figcaption>
+        </figure>
+      </div>
+    </section>
+  
+
+    <section id="install">
+      <h2 class="sec-title" data-en="Quick Start" data-zh="快速开始">Quick Start</h2>
+      <p class="sec-desc" data-en="Requires Claude Code 2.1.287+ or Claude Desktop Code tab. Zero network calls." data-zh="需要 Claude Code 2.1.287+ 或 Claude Desktop Code 标签页。纯本地零联网。">Requires Claude Code 2.1.287+ or Claude Desktop Code tab. Zero network calls.</p>
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" data-copy>Copy</button>
+        <pre><code>git clone https://github.com/LeiZiKang/clawd-usage-weather ~/.claude/mods/usage-weather
+
+# Load for one session
+claude --plugin-dir ~/.claude/mods/usage-weather
+
+# Or enable in every session (~/.claude/settings.json -> env)
+# "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/usage-weather"</code></pre>
+      </div>
+    </section>
+
+    <section id="safety">
+      <div class="panel">
+        <h2 class="sec-title" style="font-size:18px" data-en="Security &amp; Boundaries" data-zh="安全与边界说明">Security &amp; Boundaries</h2>
+        <p style="color:var(--fg-muted);font-size:14px" data-en="Zero network requests. Figures come strictly from Claude Code's built-in $.session.usage() API and local JSONL transcripts under ~/.claude/projects. Mods run with Claude Code's own access—always review the ~200-line source in hooks/register.tsx before installing." data-zh="零外部网络请求，数据仅取自 Claude Code 内置 $.session.usage() 与本机 ~/.claude/projects 记录。Mod 与 Claude Code 共享权限，安装前建议先审阅 hooks/register.tsx 源码。">Zero network requests. Figures come strictly from Claude Code's built-in $.session.usage() API and local JSONL transcripts under ~/.claude/projects. Mods run with Claude Code's own access—always review the ~200-line source in hooks/register.tsx before installing.</p>
+      </div>
+    </section>
+
+    <section id="cadence">
+      <h2 class="sec-title" data-en="Update Cadence" data-zh="更新节奏">Update Cadence</h2>
+      <p class="sec-desc" data-en="Generated directly from git commit history via scripts/update-changelog-chart.mjs." data-zh="由 scripts/update-changelog-chart.mjs 直接从 git 提交记录生成。">Generated directly from git commit history via scripts/update-changelog-chart.mjs.</p>
+      <div class="panel cadence-box">
+        <div class="cadence-meta"><span id="cadenceSummary">Loading cadence…</span><span id="cadenceRange"></span></div>
+        <div id="cadenceChart"></div>
+      </div>
+    </section>
+
+    <footer>
+      <span>© Levi Lei · clawd-usage-weather · MIT License (Unofficial fan project)</span>
+      <span>
+        <a href="https://github.com/LeiZiKang/clawd-usage-weather" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="https://leizikang.github.io/portfolio/" target="_blank" rel="noopener">Portfolio</a> ·
+        <a href="https://levi-blog.pages.dev/" target="_blank" rel="noopener">Blog</a>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      let lang = "en";
+      const btn = document.getElementById("langToggle");
+      function applyLang() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        btn.textContent = lang === "en" ? "中文" : "EN";
+        document.querySelectorAll("[data-en][data-zh]").forEach((el) => {
+          el.textContent = el.getAttribute("data-" + lang);
+        });
+      }
+      btn.addEventListener("click", () => { lang = lang === "en" ? "zh" : "en"; applyLang(); });
+
+      document.querySelectorAll("[data-copy]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const text = b.parentElement.querySelector("code").textContent;
+          try { await navigator.clipboard.writeText(text); b.textContent = "Copied ✓"; setTimeout(() => b.textContent = "Copy", 1500); } catch {}
+        });
+      });
+
+      fetch("./changelog-activity.json").then((r) => r.json()).then((data) => {
+        document.getElementById("cadenceSummary").textContent = data.totalCommits + " commits · " + data.activeDays + " active days";
+        document.getElementById("cadenceRange").textContent = data.startDate + " → " + data.latestDate;
+        const days = data.days || [];
+        const W = 840, H = 190, padL = 36, padR = 16, padT = 22, padB = 30;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const maxBar = Math.max(1, ...days.map((d) => d.commits));
+        const maxCum = Math.max(1, ...days.map((d) => d.cumulative));
+        const stepX = plotW / Math.max(1, days.length);
+        const barW = Math.max(8, Math.min(26, stepX * 0.56));
+        const pts = days.map((d, i) => (padL + stepX * (i + 0.5)).toFixed(1) + "," + (padT + plotH * (1 - d.cumulative / maxCum)).toFixed(1)).join(" ");
+        const bars = days.map((d, i) => {
+          const cx = padL + stepX * (i + 0.5);
+          const h = d.commits > 0 ? Math.max(6, (d.commits / maxBar) * plotH) : 2;
+          const y = padT + plotH - h;
+          const lbl = (i === 0 || i === days.length - 1 || d.commits > 0) ? '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#7c859e" font-size="10" font-family="ui-monospace,monospace">' + d.date.slice(5) + '</text>' : "";
+          const cnt = d.commits > 0 ? '<text x="' + cx.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" fill="#eef2fa" font-size="10" font-family="ui-monospace,monospace">' + d.commits + '</text>' : "";
+          return '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="' + (d.commits > 0 ? "var(--accent-b)" : "#1c2130") + '"><title>' + d.date + ': ' + d.commits + ' commit(s)</title></rect>' + cnt + lbl;
+        }).join("");
+        document.getElementById("cadenceChart").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '"><polyline fill="none" stroke="var(--accent-a)" stroke-opacity="0.55" stroke-width="2" points="' + pts + '"/>' + bars + '</svg>';
+      }).catch(() => { document.getElementById("cadenceSummary").textContent = "Cadence data unavailable"; });
+
+      
+    const slider = document.getElementById("ctxSlider");
+    const art = document.getElementById("clawdArt");
+    const line = document.getElementById("weatherLine");
+    const valEl = document.getElementById("ctxVal");
+    let hop = false;
+    function renderWeather() {
+      const pct = Number(slider.value);
+      valEl.textContent = pct + "%";
+      let w = "☀ Clear", col = "#34d399";
+      if (pct >= 90) { w = "↯ Compact soon 💦"; col = "#f87171"; }
+      else if (pct >= 75) { w = "☇ Storm"; col = "#fb923c"; }
+      else if (pct >= 50) { w = "☂ Showers"; col = "#facc15"; }
+      else if (pct >= 25) { w = "☁ Cloudy"; col = "#93c5fd"; }
+      const tokens = Math.round(pct * 10) + "K/1.0M";
+      const filled = Math.min(5, Math.round(pct / 20));
+      const meter = "▰".repeat(filled) + "▱".repeat(5 - filled);
+      art.classList.toggle("panic", pct >= 90);
+      line.innerHTML = '<span style="color:' + col + ';font-weight:700">' + w + '</span>  Context ' + pct + '% ' + tokens + '  │  5h ' + meter + ' ' + Math.min(99, Math.round(pct * 0.7 + 12)) + '% 3h17m  │  Weekly ▱▱▱▱▱ 8%';
+    }
+    slider.addEventListener("input", renderWeather);
+    setInterval(() => { hop = !hop; if (!art.classList.contains("panic")) art.style.transform = hop ? "translateY(-3px)" : "translateY(0)"; }, 450);
+    renderWeather();
+  
+    })();
+  </script>
+</body>
+</html>
